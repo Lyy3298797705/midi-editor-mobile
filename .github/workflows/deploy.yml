@@ -1,0 +1,56 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Mirror production PWA files
+        run: |
+          set -euo pipefail
+          BASE="https://midi-editor-keral.pages.dev"
+          mkdir -p _site/assets
+          for f in index.html sw.js manifest.webmanifest apple-touch-icon.png icon-192.png icon-512.png icon-maskable-512.png assets/index-BX0xIR2F.js assets/index-JOqOrUkR.css; do
+            mkdir -p "_site/$(dirname "$f")"
+            curl -fsSL --retry 5 --retry-delay 2 -o "_site/$f" "$BASE/$f?gh=$GITHUB_RUN_ID"
+          done
+          find _site -type f -printf '%P %s bytes\n' | sort
+
+      - name: Verify build
+        run: |
+          set -euo pipefail
+          test -s _site/index.html
+          grep -q "index-BX0xIR2F.js" _site/index.html
+          grep -q "index-JOqOrUkR.css" _site/index.html
+          grep -q "51b1c82762b7" _site/sw.js
+          file _site/icon-192.png _site/icon-512.png _site/icon-maskable-512.png _site/apple-touch-icon.png
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
